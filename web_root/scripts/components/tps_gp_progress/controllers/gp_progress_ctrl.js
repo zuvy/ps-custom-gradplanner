@@ -11,10 +11,29 @@ define(function(require) {
 
         var studentId = document.getElementById('tps-curstudid').value;
 
+        function creditTypeToStatusKey(creditType) {
+            switch (creditType) {
+                case 'storedgrade':
+                case 'earned':
+                    return 1;
+                case 'enrolled':
+                    return 3;
+                case 'planned':
+                case 'request':
+                    return 4;
+                case 'waived':
+                    return 2;
+                default:
+                    return 1;
+            }
+        }
+
         function processNode(node, creditMap) {
             var gd = node.groupDetail || {};
-            var earned = gd.creditsEarned || 0;
+            var earned   = gd.creditsStored   || 0;
             var enrolled = gd.creditsEnrolled || 0;
+            var planned  = (gd.creditsPlanned || 0) + (gd.creditsRequested || 0);
+            var waived   = gd.creditsWaived   || 0;
             var capacity = gd.effectiveCreditCapacity || 0;
             var processedChildren = (node.children || []).map(function(c) {
                 return processNode(c, creditMap);
@@ -28,7 +47,7 @@ define(function(require) {
             } else if (processedChildren.length > 0 && node.type === 2) {
                 var completed = processedChildren.filter(function(c) {
                     var cgd = c.groupDetail || {};
-                    return (cgd.creditsEarned || 0) >= (cgd.effectiveCreditCapacity || 1);
+                    return (cgd.creditsStored || 0) >= (cgd.effectiveCreditCapacity || 1);
                 }).length;
                 statusText = completed + ' of ' + processedChildren.length + ' Requirements';
             } else {
@@ -37,11 +56,25 @@ define(function(require) {
 
             var progressPct = capacity > 0 ? Math.min(100, earned / capacity * 100) : 0;
             var enrolledPct = capacity > 0 ? Math.min(100 - progressPct, enrolled / capacity * 100) : 0;
+            var usedSoFar   = progressPct + enrolledPct;
+            var plannedPct  = capacity > 0 ? Math.min(100 - usedSoFar, planned / capacity * 100) : 0;
+            var waivedPct   = capacity > 0 ? Math.min(100 - usedSoFar - plannedPct, waived / capacity * 100) : 0;
 
             var earnedIds   = (gd.earnedCreditSourceIds   || '').split(',').filter(Boolean).map(Number);
             var enrolledIds = (gd.enrolledCreditSourceIds || '').split(',').filter(Boolean).map(Number);
-            var earnedCredits   = earnedIds.map(function(id) { return creditMap[id]; }).filter(Boolean);
-            var enrolledCredits = enrolledIds.map(function(id) { return creditMap[id]; }).filter(Boolean);
+            var plannedIds  = (gd.plannedCreditSourceIds  || '').split(',').filter(Boolean).map(Number);
+            var waivedIds   = (gd.waivedCreditSourceIds   || '').split(',').filter(Boolean).map(Number);
+
+            var earnedCredits   = earnedIds.map(function(id)  { return creditMap[id]; }).filter(Boolean)
+                                           .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
+            var enrolledCredits = enrolledIds.map(function(id) { return creditMap[id]; }).filter(Boolean)
+                                             .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
+            var plannedCredits  = plannedIds.map(function(id)  { return creditMap[id]; }).filter(Boolean)
+                                            .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
+            var waivedCredits   = waivedIds.map(function(id)   { return creditMap[id]; }).filter(Boolean)
+                                           .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
+
+            var allCredits = earnedCredits.concat(enrolledCredits).concat(plannedCredits).concat(waivedCredits);
 
             return {
                 id: node.id,
@@ -52,8 +85,13 @@ define(function(require) {
                 statusText: statusText,
                 progressPct: progressPct,
                 enrolledPct: enrolledPct,
-                earnedCredits: earnedCredits,
+                plannedPct:  plannedPct,
+                waivedPct:   waivedPct,
+                earnedCredits:   earnedCredits,
                 enrolledCredits: enrolledCredits,
+                plannedCredits:  plannedCredits,
+                waivedCredits:   waivedCredits,
+                allCredits:      allCredits,
                 _expanded: false
             };
         }
@@ -68,12 +106,13 @@ define(function(require) {
                 return processNode(node, creditMap);
             });
 
-            var totalEarned = 0, totalEnrolled = 0, totalCapacity = 0;
+            var totalEarned = 0, totalEnrolled = 0, totalCapacity = 0, totalPlanned = 0;
             processedChildren.forEach(function(node) {
                 if (node.type !== 3 && node.groupDetail) {
-                    totalEarned   += node.groupDetail.creditsEarned   || 0;
+                    totalEarned   += node.groupDetail.creditsStored   || 0;
                     totalEnrolled += node.groupDetail.creditsEnrolled || 0;
                     totalCapacity += node.groupDetail.effectiveCreditCapacity || 0;
+                    totalPlanned  += (node.groupDetail.creditsPlanned || 0) + (node.groupDetail.creditsRequested || 0);
                 }
             });
 
@@ -85,7 +124,9 @@ define(function(require) {
 
             var overallPct  = totalCapacity > 0 ? Math.min(100, totalEarned / totalCapacity * 100) : 0;
             var enrolledPct = totalCapacity > 0 ? Math.min(100 - overallPct, totalEnrolled / totalCapacity * 100) : 0;
+            var plannedPct  = totalCapacity > 0 ? Math.min(100 - overallPct - enrolledPct, totalPlanned / totalCapacity * 100) : 0;
 
+            console.log('processed plan', plan.gradPlan && plan.gradPlan.id, processedChildren);
             return {
                 gradPlan: plan.gradPlan,
                 gradPlanVersion: plan.gradPlanVersion,
@@ -95,14 +136,16 @@ define(function(require) {
                 unusedCreditDetails: plan.unusedCreditDetails || [],
                 root: { children: processedChildren },
                 _summary: {
-                    totalCapacity: totalCapacity,
-                    totalEarned: totalEarned,
-                    totalEnrolled: totalEnrolled,
+                    totalCapacity:  totalCapacity,
+                    totalEarned:    totalEarned,
+                    totalEnrolled:  totalEnrolled,
+                    totalPlanned:   totalPlanned,
                     totalRemaining: Math.max(0, totalCapacity - totalEarned - totalEnrolled),
-                    overallPct: overallPct,
-                    enrolledPct: enrolledPct,
-                    totalTests: totalTests,
-                    testsPassed: testsPassed
+                    overallPct:     overallPct,
+                    enrolledPct:    enrolledPct,
+                    plannedPct:     plannedPct,
+                    totalTests:     totalTests,
+                    testsPassed:    testsPassed
                 },
                 _allExpanded: false,
                 _unusedExpanded: false
@@ -143,10 +186,12 @@ define(function(require) {
 
         $http.get('/ws/gradplanner/progress/' + studentId).then(function(response) {
             var data = response.data;
+            console.log('raw data', data);
             if (!data || !data.length) {
                 $scope.gradPlans = [];
             } else {
                 $scope.gradPlans = data.map(processGradPlan);
+                console.log('gradPlans', $scope.gradPlans);
                 if ($scope.gradPlans.length > 0) {
                     $scope.expandedPlans[$scope.gradPlans[0].gradPlan.id] = true;
                 }

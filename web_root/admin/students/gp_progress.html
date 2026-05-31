@@ -193,6 +193,27 @@
         color: #888;
         font-style: italic;
       }
+      .tps-bar-planned {
+        background: #f9ff65;
+        height: 100%;
+      }
+      .tps-bar-waived {
+        background: #b3d9ff;
+        height: 100%;
+      }
+      .tps-planned-row {
+        color: #7a6800;
+        font-style: italic;
+      }
+      .tps-waived-row {
+        color: #4466aa;
+        font-style: italic;
+        text-decoration: line-through;
+      }
+      .tps-status-icon-cell {
+        text-align: center;
+        width: 24px;
+      }
     </style>
 
     <script>
@@ -242,8 +263,9 @@
             {{plan._summary.totalEarned | number:2}} / {{plan._summary.totalCapacity | number:0}} credits
           </span>
           <div class="tps-overall-bar">
-            <div class="tps-bar-earned" ng-style="{'width': plan._summary.overallPct + '%'}"></div>
+            <div class="tps-bar-earned"   ng-style="{'width': plan._summary.overallPct  + '%'}"></div>
             <div class="tps-bar-enrolled" ng-style="{'width': plan._summary.enrolledPct + '%'}"></div>
+            <div class="tps-bar-planned"  ng-style="{'width': plan._summary.plannedPct  + '%'}"></div>
           </div>
         </h2>
 
@@ -312,6 +334,8 @@
                   <div class="tps-progress-bar">
                     <div class="tps-bar-earned"   ng-style="{'width': node.progressPct + '%'}"></div>
                     <div class="tps-bar-enrolled" ng-style="{'width': node.enrolledPct + '%'}"></div>
+                    <div class="tps-bar-planned"  ng-style="{'width': node.plannedPct  + '%'}"></div>
+                    <div class="tps-bar-waived"   ng-style="{'width': node.waivedPct   + '%'}"></div>
                   </div>
                 </td>
                 <td class="center">
@@ -344,6 +368,8 @@
                           <div class="tps-progress-bar">
                             <div class="tps-bar-earned"   ng-style="{'width': child.progressPct + '%'}"></div>
                             <div class="tps-bar-enrolled" ng-style="{'width': child.enrolledPct + '%'}"></div>
+                            <div class="tps-bar-planned"  ng-style="{'width': child.plannedPct  + '%'}"></div>
+                            <div class="tps-bar-waived"   ng-style="{'width': child.waivedPct   + '%'}"></div>
                           </div>
                         </td>
                       </tr>
@@ -359,6 +385,8 @@
                                   <div class="tps-progress-bar">
                                     <div class="tps-bar-earned"   ng-style="{'width': grandchild.progressPct + '%'}"></div>
                                     <div class="tps-bar-enrolled" ng-style="{'width': grandchild.enrolledPct + '%'}"></div>
+                                    <div class="tps-bar-planned"  ng-style="{'width': grandchild.plannedPct  + '%'}"></div>
+                                    <div class="tps-bar-waived"   ng-style="{'width': grandchild.waivedPct   + '%'}"></div>
                                   </div>
                                 </td>
                               </tr>
@@ -366,7 +394,7 @@
                           </table>
                           <!-- Child course detail -->
                           <table class="tps-course-table"
-                                 ng-if="child.earnedCredits.length > 0 || child.enrolledCredits.length > 0">
+                                 ng-if="child.allCredits.length > 0">
                             <thead>
                               <tr>
                                 <th>Status</th>
@@ -379,28 +407,37 @@
                               </tr>
                             </thead>
                             <tbody>
-                              <tr ng-repeat="credit in child.earnedCredits">
-                                <td><span class="tps-met" title="Earned">&#10003;</span></td>
+                              <tr ng-repeat="credit in child.allCredits"
+                                  ng-class="{
+                                    'tps-enrolled-row': credit.statusKey === 3,
+                                    'tps-planned-row':  credit.statusKey === 4,
+                                    'tps-waived-row':   credit.statusKey === 2
+                                  }">
+                                <td class="tps-status-icon-cell">
+                                  <img ng-if="credit.statusKey === 1"
+                                       src="/images/met_requirement.png" width="14" height="12"
+                                       alt="Earned" title="Earned" border="0">
+                                  <img ng-if="credit.statusKey === 2"
+                                       src="/images/icon_exempt.png" width="14" height="12"
+                                       alt="Waived" title="Waived" border="0">
+                                  <span ng-if="credit.statusKey === 3"
+                                        style="color:#66aa66; font-size:1.2em; line-height:1;"
+                                        title="In Progress">&#9679;</span>
+                                  <span ng-if="credit.statusKey === 4"
+                                        style="color:#c9a800; font-size:1.1em; line-height:1;"
+                                        title="Requested">&#9678;</span>
+                                </td>
                                 <td>{{credit.courseName}}</td>
                                 <td>{{credit.courseNumber}}</td>
                                 <td>{{credit.yearName}}</td>
                                 <td>{{credit.termName}}</td>
                                 <td>{{credit.creditHours}}</td>
-                                <td>{{credit.letterGrade}}</td>
-                              </tr>
-                              <tr ng-repeat="credit in child.enrolledCredits" class="tps-enrolled-row">
-                                <td><span style="color:#66aa66;" title="Enrolled (In Progress)">&#9679;</span></td>
-                                <td>{{credit.courseName}}</td>
-                                <td>{{credit.courseNumber}}</td>
-                                <td>{{credit.yearName}}</td>
-                                <td>{{credit.termName}}</td>
-                                <td>{{credit.creditHours}}</td>
-                                <td>&mdash;</td>
+                                <td>{{credit.letterGrade || '&mdash;'}}</td>
                               </tr>
                             </tbody>
                           </table>
                           <div class="tps-no-detail"
-                               ng-if="child.earnedCredits.length === 0 && child.enrolledCredits.length === 0 && (!child.children || child.children.length === 0)">
+                               ng-if="child.allCredits.length === 0 && (!child.children || child.children.length === 0)">
                             No courses applied to this requirement yet.
                           </div>
                         </td>
@@ -410,7 +447,7 @@
 
                   <!-- Course detail table -->
                   <table class="tps-course-table"
-                         ng-if="node.earnedCredits.length > 0 || node.enrolledCredits.length > 0">
+                         ng-if="node.allCredits.length > 0">
                     <thead>
                       <tr>
                         <th>Status</th>
@@ -423,30 +460,39 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr ng-repeat="credit in node.earnedCredits">
-                        <td><span class="tps-met" title="Earned">&#10003;</span></td>
+                      <tr ng-repeat="credit in node.allCredits"
+                          ng-class="{
+                            'tps-enrolled-row': credit.statusKey === 3,
+                            'tps-planned-row':  credit.statusKey === 4,
+                            'tps-waived-row':   credit.statusKey === 2
+                          }">
+                        <td class="tps-status-icon-cell">
+                          <img ng-if="credit.statusKey === 1"
+                               src="/images/met_requirement.png" width="14" height="12"
+                               alt="Earned" title="Earned" border="0">
+                          <img ng-if="credit.statusKey === 2"
+                               src="/images/icon_exempt.png" width="14" height="12"
+                               alt="Waived" title="Waived" border="0">
+                          <span ng-if="credit.statusKey === 3"
+                                style="color:#66aa66; font-size:1.2em; line-height:1;"
+                                title="In Progress">&#9679;</span>
+                          <span ng-if="credit.statusKey === 4"
+                                style="color:#c9a800; font-size:1.1em; line-height:1;"
+                                title="Requested">&#9678;</span>
+                        </td>
                         <td>{{credit.courseName}}</td>
                         <td>{{credit.courseNumber}}</td>
                         <td>{{credit.yearName}}</td>
                         <td>{{credit.termName}}</td>
                         <td>{{credit.creditHours}}</td>
-                        <td>{{credit.letterGrade}}</td>
-                      </tr>
-                      <tr ng-repeat="credit in node.enrolledCredits" class="tps-enrolled-row">
-                        <td><span style="color:#66aa66;" title="Enrolled (In Progress)">&#9679;</span></td>
-                        <td>{{credit.courseName}}</td>
-                        <td>{{credit.courseNumber}}</td>
-                        <td>{{credit.yearName}}</td>
-                        <td>{{credit.termName}}</td>
-                        <td>{{credit.creditHours}}</td>
-                        <td>&mdash;</td>
+                        <td>{{credit.letterGrade || '&mdash;'}}</td>
                       </tr>
                     </tbody>
                   </table>
 
                   <!-- No detail message -->
                   <div class="tps-no-detail"
-                       ng-if="node.earnedCredits.length === 0 && node.enrolledCredits.length === 0 && node.children.length === 0">
+                       ng-if="node.allCredits.length === 0 && node.children.length === 0">
                     No courses applied to this requirement yet.
                   </div>
 
