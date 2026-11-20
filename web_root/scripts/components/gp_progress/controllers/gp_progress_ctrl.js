@@ -1,6 +1,6 @@
 'use strict';
 define(function(require) {
-    var module = require('components/tps_gp_progress/module');
+    var module = require('components/gp_progress/module');
 
     module.controller('gpProgressCtrl', ['$scope', '$http', function($scope, $http) {
 
@@ -11,18 +11,60 @@ define(function(require) {
 
         var studentId = document.getElementById('tps-curstudid').value;
 
+        // sectionId → {termName, yearName}, emitted by the tlist_sql block in ps_gp_progress.html.
+        // Used to fill in the blank year/term the API returns for enrollment credits.
+        var sectionTerms = {};
+        // courseNumber + year → every term that course is scheduled in, in date order.
+        var courseTerms = {};
+        (function() {
+            var el = document.getElementById('tps-gp-section-terms');
+            if (!el) {
+                return;
+            }
+            try {
+                (JSON.parse(el.textContent || el.innerText) || []).forEach(function(row) {
+                    if (!row || !row.sectionId) {
+                        return;
+                    }
+                    sectionTerms[row.sectionId] = row;
+                    var key = row.courseNumber + '|' + row.yearName;
+                    courseTerms[key] = courseTerms[key] || [];
+                    if (courseTerms[key].indexOf(row.termName) === -1) {
+                        courseTerms[key].push(row.termName);
+                    }
+                });
+            } catch (e) {
+                console.warn('tps_gp_progress: could not parse section term map', e);
+            }
+        })();
+
+        function decorateCredit(c) {
+            var term = sectionTerms[c.sectionId] || {};
+            var termName = c.termName || term.termName || '';
+            // One enrollment credit covers the whole course, so when a year-long course is split
+            // into semester sections the row spans every segment — name them all, not just the
+            // section this credit happens to point at.
+            if (!c.termName && term.segments > 1) {
+                termName = (courseTerms[term.courseNumber + '|' + term.yearName] || [termName]).join(', ');
+            }
+            return angular.extend({}, c, {
+                statusKey: creditTypeToStatusKey(c.creditType),
+                yearName:  c.yearName || term.yearName || '',
+                termName:  termName
+            });
+        }
+
         function creditTypeToStatusKey(creditType) {
             switch (creditType) {
                 case 'storedgrade':
-                case 'earned':
                     return 1;
-                case 'enrolled':
+                case 'waiver':
+                    return 2;
+                case 'enrollment':
                     return 3;
                 case 'planned':
                 case 'request':
                     return 4;
-                case 'waived':
-                    return 2;
                 default:
                     return 1;
             }
@@ -60,21 +102,23 @@ define(function(require) {
             var plannedPct  = capacity > 0 ? Math.min(100 - usedSoFar, planned / capacity * 100) : 0;
             var waivedPct   = capacity > 0 ? Math.min(100 - usedSoFar - plannedPct, waived / capacity * 100) : 0;
 
-            var earnedIds   = (gd.earnedCreditSourceIds   || '').split(',').filter(Boolean).map(Number);
-            var enrolledIds = (gd.enrolledCreditSourceIds || '').split(',').filter(Boolean).map(Number);
-            var plannedIds  = (gd.plannedCreditSourceIds  || '').split(',').filter(Boolean).map(Number);
-            var waivedIds   = (gd.waivedCreditSourceIds   || '').split(',').filter(Boolean).map(Number);
+            // earnedCreditSourceIds is populated from StudentPlanNode.getAppliedCreditSourceIds(),
+            // which is every credit applied to the node — enrolled, planned, requested and waived
+            // included. Building rows from the other three lists as well double-counts them, so
+            // build once from the applied list and partition by creditType.
+            var appliedIds = (gd.earnedCreditSourceIds || '').split(',').filter(Boolean).map(Number);
 
-            var earnedCredits   = earnedIds.map(function(id)  { return creditMap[id]; }).filter(Boolean)
-                                           .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
-            var enrolledCredits = enrolledIds.map(function(id) { return creditMap[id]; }).filter(Boolean)
-                                             .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
-            var plannedCredits  = plannedIds.map(function(id)  { return creditMap[id]; }).filter(Boolean)
-                                            .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
-            var waivedCredits   = waivedIds.map(function(id)   { return creditMap[id]; }).filter(Boolean)
-                                           .map(function(c) { return angular.extend({}, c, { statusKey: creditTypeToStatusKey(c.creditType) }); });
+            var allCredits = appliedIds.map(function(id) { return creditMap[id]; })
+                                       .filter(Boolean)
+                                       .map(decorateCredit);
 
-            var allCredits = earnedCredits.concat(enrolledCredits).concat(plannedCredits).concat(waivedCredits);
+            function byStatus(key) {
+                return allCredits.filter(function(c) { return c.statusKey === key; });
+            }
+            var earnedCredits   = byStatus(1);
+            var waivedCredits   = byStatus(2);
+            var enrolledCredits = byStatus(3);
+            var plannedCredits  = byStatus(4);
 
             return {
                 id: node.id,
@@ -133,7 +177,7 @@ define(function(require) {
                 gpaNode: plan.gpaNode,
                 gradeNode: plan.gradeNode,
                 actualGPA: plan.actualGPA,
-                unusedCreditDetails: plan.unusedCreditDetails || [],
+                unusedCreditDetails: (plan.unusedCreditDetails || []).map(decorateCredit),
                 root: { children: processedChildren },
                 _summary: {
                     totalCapacity:  totalCapacity,

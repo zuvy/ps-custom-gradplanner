@@ -238,8 +238,34 @@
 
     ~[wc:title_student_begin_css]Graduation Plan Progress~[wc:title_student_end_css]
 
+    <!-- Section → term/year/segment-count lookup for the current student.
+         The progress API leaves yearName/termName blank on enrollment credits: PowerSchool only
+         sets them when a final grade exists for the term (CMTranscriptServiceImpl), so future and
+         in-progress enrollments come back with empty strings. That same code path assigns each
+         enrollment the *course's* full potential credit hours, so a year-long course scheduled as
+         two semester sections yields one credit record holding the whole year's credit. `segments`
+         is the number of terms the course is scheduled in that year; where it is > 1 the row covers
+         every segment, so all of those terms are shown (e.g. "S1, S2") rather than just the one
+         section's. The trailing `null` keeps the array valid JSON despite tlist_sql's trailing comma. -->
+    <script type="application/json" id="tps-gp-section-terms">[
+      ~[tlist_sql;
+        SELECT CC.SectionID AS sectionid,
+               CC.Course_Number AS coursenumber,
+               Terms.Abbreviation AS termabbr,
+               TO_CHAR(1990 + Terms.YearID) || '-' || TO_CHAR(1991 + Terms.YearID) AS yearname,
+               COUNT(*) OVER (PARTITION BY CC.Course_Number, Terms.YearID) AS segments
+        FROM CC
+        JOIN Terms ON Terms.ID = CC.TermID AND Terms.SchoolID = CC.SchoolID
+        WHERE CC.StudentID = ~(curstudid)
+        ORDER BY CC.Course_Number, Terms.StartDate
+      ;]
+      {"sectionId": ~(sectionid), "courseNumber": "~(coursenumber)", "termName": "~(termabbr)", "yearName": "~(yearname)", "segments": ~(segments)},
+      [/tlist_sql]
+      null]
+    </script>
+
     <div id="tpsGpAppRoot"
-         data-require-path="components/tps_gp_progress/index"
+         data-require-path="components/gp_progress/index"
          data-module-name="tpsGpProgressModule"
          data-bootstrap-local="true"
          ng-controller="gpProgressCtrl" data-ng-cloak>
@@ -420,12 +446,14 @@
                                   <img ng-if="credit.statusKey === 2"
                                        src="/images/icon_exempt.png" width="14" height="12"
                                        alt="Waived" title="Waived" border="0">
-                                  <span ng-if="credit.statusKey === 3"
-                                        style="color:#66aa66; font-size:1.2em; line-height:1;"
-                                        title="In Progress">&#9679;</span>
-                                  <span ng-if="credit.statusKey === 4"
-                                        style="color:#c9a800; font-size:1.1em; line-height:1;"
-                                        title="Requested">&#9678;</span>
+                                  <pds-icon ng-if="credit.statusKey === 3"
+                                            name="inprogress" class="center gp-progress-legend-icon"
+                                            width="14" height="14" border="0"
+                                            aria-label="In Progress" alt="In Progress" title="In Progress"></pds-icon>
+                                  <pds-icon ng-if="credit.statusKey === 4"
+                                            name="user-dotted-circle" class="center gp-progress-legend-icon"
+                                            width="14" height="14" border="0"
+                                            aria-label="Requested" alt="Requested" title="Requested"></pds-icon>
                                 </td>
                                 <td>{{credit.courseName}}</td>
                                 <td>{{credit.courseNumber}}</td>
@@ -473,12 +501,14 @@
                           <img ng-if="credit.statusKey === 2"
                                src="/images/icon_exempt.png" width="14" height="12"
                                alt="Waived" title="Waived" border="0">
-                          <span ng-if="credit.statusKey === 3"
-                                style="color:#66aa66; font-size:1.2em; line-height:1;"
-                                title="In Progress">&#9679;</span>
-                          <span ng-if="credit.statusKey === 4"
-                                style="color:#c9a800; font-size:1.1em; line-height:1;"
-                                title="Requested">&#9678;</span>
+                          <pds-icon ng-if="credit.statusKey === 3"
+                                    name="inprogress" class="center gp-progress-legend-icon"
+                                    width="14" height="14" border="0"
+                                    aria-label="In Progress" alt="In Progress" title="In Progress"></pds-icon>
+                          <pds-icon ng-if="credit.statusKey === 4"
+                                    name="user-dotted-circle" class="center gp-progress-legend-icon"
+                                    width="14" height="14" border="0"
+                                    aria-label="Requested" alt="Requested" title="Requested"></pds-icon>
                         </td>
                         <td>{{credit.courseName}}</td>
                         <td>{{credit.courseNumber}}</td>

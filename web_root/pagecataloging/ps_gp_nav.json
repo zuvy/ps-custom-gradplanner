@@ -1,10 +1,10 @@
 {
   "pages": [
     {
-      "htmlID": "gp_progress",
+      "htmlID": "ps_gp_progress",
       "parentHTMLID": "navStudentGraduationPlanningSection",
       "title": "Custom Graduation Progress",
-      "pageURL": "/admin/students/gp_progress.html?frn=~(studentfrn)",
+      "pageURL": "/admin/students/ps_gp_progress.html?frn=~(studentfrn)",
       "sortOrder": "400",
       "contextType": "student",
       "requiredContext": "student",
