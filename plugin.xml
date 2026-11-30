@@ -2,7 +2,7 @@
 <plugin xmlns="http://plugin.powerschool.pearson.com"
         name="Custom GradPlan Progress"
         description="Custom Graduation Plan Progress Display"
-        version="0.1.4">
+        version="0.2.0">
   <autoinstall required="true">
     <autoenable required="true"/>
     <autoredeploy/>

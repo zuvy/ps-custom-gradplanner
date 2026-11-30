@@ -1,0 +1,25 @@
+~[if#showap.prefyearschool.ap_showAPLink=1]
+<script>
+;(function ($) {
+  $(function () {
+    var $list = $('div#nav-main > ul');
+    var $list_item = $('#ps-gp-progress-nav');
+    if ($list.length !== 1 || $list_item.length !== 1) {
+      return;
+    }
+    var $after = $list.find('li#btn-gradesHistory');
+    if ($after.length) {
+      $after.after($list_item);
+    } else {
+      $list.append($list_item);
+    }
+    $list_item.show();
+  });
+})(jQuery);
+</script>
+<style>
+#ps-gp-progress-nav {background: url(/images/iconGraduationProgressCheck.png) no-repeat;}
+</style>
+
+<li id="ps-gp-progress-nav" role="menuitem" style="display: none;"><a href="/guardian/ps_gp_progress.html">Custom Graduation Progress</a></li>
+[/if#showap]

@@ -66,8 +66,35 @@ define(function(require) {
                 case 'request':
                     return 4;
                 default:
-                    return 1;
+                    // Unrecognised type: no icon rather than implying the course was earned.
+                    return 0;
             }
+        }
+
+        // The API leaves groupDetail.passedScoreIds null even when the test is passed; the
+        // pass/fail result is on each score row (type 1 child) of the test node instead.
+        function passedTestCount(node) {
+            return (node.children || []).filter(function(c) { return c.passed === true; }).length;
+        }
+
+        // numScoreOp codes seen in the API so far; extend as other comparators show up.
+        var SCORE_OPS = { 2: '>=' };
+
+        // One row per score row of a test node, shaped like the built-in progress page:
+        // "CCRA ELA - CCRA_ELA_OPI" | "Score: 270 - Required Score: >= 1".
+        function describeTest(t) {
+            var applied = t.appliedTest;
+            var required = t.numScore != null
+                ? 'Required Score: ' + (SCORE_OPS[t.numScoreOp] ? SCORE_OPS[t.numScoreOp] + ' ' : '') + t.numScore
+                : '';
+            var score = applied
+                ? 'Score: ' + (applied.alphaScore != null ? applied.alphaScore : applied.numScore)
+                : 'Not Taken';
+            return {
+                passed: t.passed === true,
+                name:   applied ? applied.testName + ' - ' + applied.testScoreName : t.name,
+                status: score + (required ? ' - ' + required : '')
+            };
         }
 
         function processNode(node, creditMap) {
@@ -77,26 +104,29 @@ define(function(require) {
             var planned  = (gd.creditsPlanned || 0) + (gd.creditsRequested || 0);
             var waived   = gd.creditsWaived   || 0;
             var capacity = gd.effectiveCreditCapacity || 0;
-            var processedChildren = (node.children || []).map(function(c) {
+            // A test node's children are score rows, not requirements — they go in `tests` instead.
+            var isTest = node.type === 3;
+            var processedChildren = isTest ? [] : (node.children || []).map(function(c) {
                 return processNode(c, creditMap);
             });
+            var tests = isTest ? (node.children || []).map(describeTest) : [];
 
             var statusText = '';
-            if (node.type === 3) {
-                var passedIds = (gd.passedScoreIds || '').split(',').filter(Boolean);
-                var totalIds  = (gd.testScoreIds   || '').split(',').filter(Boolean);
-                statusText = passedIds.length + ' of ' + totalIds.length + ' Required Tests Taken';
+            if (isTest) {
+                statusText = passedTestCount(node) + ' of ' + tests.length + ' Required Tests Taken';
             } else if (processedChildren.length > 0 && node.type === 2) {
                 var completed = processedChildren.filter(function(c) {
                     var cgd = c.groupDetail || {};
-                    return (cgd.creditsStored || 0) >= (cgd.effectiveCreditCapacity || 1);
+                    return (cgd.creditsStored || 0) + (cgd.creditsWaived || 0) >= (cgd.effectiveCreditCapacity || 1);
                 }).length;
                 statusText = completed + ' of ' + processedChildren.length + ' Requirements';
             } else {
-                statusText = earned + ' of ' + capacity + ' Credits';
+                statusText = (earned + waived) + ' of ' + capacity + ' Credits';
             }
 
-            var progressPct = capacity > 0 ? Math.min(100, earned / capacity * 100) : 0;
+            var progressPct = isTest
+                ? (tests.length > 0 ? passedTestCount(node) / tests.length * 100 : 0)
+                : (capacity > 0 ? Math.min(100, earned / capacity * 100) : 0);
             var enrolledPct = capacity > 0 ? Math.min(100 - progressPct, enrolled / capacity * 100) : 0;
             var usedSoFar   = progressPct + enrolledPct;
             var plannedPct  = capacity > 0 ? Math.min(100 - usedSoFar, planned / capacity * 100) : 0;
@@ -136,8 +166,25 @@ define(function(require) {
                 plannedCredits:  plannedCredits,
                 waivedCredits:   waivedCredits,
                 allCredits:      allCredits,
+                tests:           tests,
                 _expanded: false
             };
+        }
+
+        // Flattens the requirement tree into the rows of the single requirements table, in display
+        // order: a requirement, its sub-requirements (recursively), then its own detail row.
+        // `ancestors` are the nodes that must all be expanded for the row to show; a detail row
+        // includes its own requirement, so it shows exactly when that requirement is open.
+        function flattenRows(nodes, depth, ancestors, rows) {
+            nodes.forEach(function(n) {
+                rows.push({ kind: 'req', depth: depth, node: n, ancestors: ancestors });
+                flattenRows(n.children, depth + 1, ancestors.concat(n), rows);
+                // Groups with only sub-requirements have nothing of their own to show.
+                if (n.allCredits.length > 0 || n.tests.length > 0 || n.children.length === 0) {
+                    rows.push({ kind: 'detail', depth: depth, node: n, ancestors: ancestors.concat(n) });
+                }
+            });
+            return rows;
         }
 
         function processGradPlan(plan) {
@@ -150,27 +197,29 @@ define(function(require) {
                 return processNode(node, creditMap);
             });
 
-            var totalEarned = 0, totalEnrolled = 0, totalCapacity = 0, totalPlanned = 0;
+            var totalEarned = 0, totalEnrolled = 0, totalCapacity = 0, totalPlanned = 0, totalWaived = 0;
             processedChildren.forEach(function(node) {
                 if (node.type !== 3 && node.groupDetail) {
                     totalEarned   += node.groupDetail.creditsStored   || 0;
                     totalEnrolled += node.groupDetail.creditsEnrolled || 0;
                     totalCapacity += node.groupDetail.effectiveCreditCapacity || 0;
                     totalPlanned  += (node.groupDetail.creditsPlanned || 0) + (node.groupDetail.creditsRequested || 0);
+                    totalWaived   += node.groupDetail.creditsWaived   || 0;
                 }
             });
 
-            var testNodes = processedChildren.filter(function(n) { return n.type === 3; });
+            // Use the raw nodes: processed nodes don't carry the score rows' passed flag.
+            var testNodes = (plan.root && plan.root.children || []).filter(function(n) { return n.type === 3; });
             var totalTests = testNodes.length;
             var testsPassed = testNodes.filter(function(n) {
-                return n.groupDetail && (n.groupDetail.passedScoreIds || '').split(',').filter(Boolean).length > 0;
+                return passedTestCount(n) > 0;
             }).length;
 
             var overallPct  = totalCapacity > 0 ? Math.min(100, totalEarned / totalCapacity * 100) : 0;
             var enrolledPct = totalCapacity > 0 ? Math.min(100 - overallPct, totalEnrolled / totalCapacity * 100) : 0;
             var plannedPct  = totalCapacity > 0 ? Math.min(100 - overallPct - enrolledPct, totalPlanned / totalCapacity * 100) : 0;
+            var waivedPct   = totalCapacity > 0 ? Math.min(100 - overallPct - enrolledPct - plannedPct, totalWaived / totalCapacity * 100) : 0;
 
-            console.log('processed plan', plan.gradPlan && plan.gradPlan.id, processedChildren);
             return {
                 gradPlan: plan.gradPlan,
                 gradPlanVersion: plan.gradPlanVersion,
@@ -179,15 +228,18 @@ define(function(require) {
                 actualGPA: plan.actualGPA,
                 unusedCreditDetails: (plan.unusedCreditDetails || []).map(decorateCredit),
                 root: { children: processedChildren },
+                rows: flattenRows(processedChildren, 0, [], []),
                 _summary: {
                     totalCapacity:  totalCapacity,
                     totalEarned:    totalEarned,
                     totalEnrolled:  totalEnrolled,
                     totalPlanned:   totalPlanned,
-                    totalRemaining: Math.max(0, totalCapacity - totalEarned - totalEnrolled),
+                    totalWaived:    totalWaived,
+                    totalRemaining: Math.max(0, totalCapacity - totalEarned - totalEnrolled - totalPlanned - totalWaived),
                     overallPct:     overallPct,
                     enrolledPct:    enrolledPct,
                     plannedPct:     plannedPct,
+                    waivedPct:      waivedPct,
                     totalTests:     totalTests,
                     testsPassed:    testsPassed
                 },
@@ -207,6 +259,10 @@ define(function(require) {
 
         $scope.toggleNode = function(node) {
             node._expanded = !node._expanded;
+        };
+
+        $scope.isRowVisible = function(row) {
+            return row.ancestors.every(function(n) { return n._expanded; });
         };
 
         $scope.toggleAllNodes = function(plan) {
@@ -230,12 +286,10 @@ define(function(require) {
 
         $http.get('/ws/gradplanner/progress/' + studentId).then(function(response) {
             var data = response.data;
-            console.log('raw data', data);
             if (!data || !data.length) {
                 $scope.gradPlans = [];
             } else {
                 $scope.gradPlans = data.map(processGradPlan);
-                console.log('gradPlans', $scope.gradPlans);
                 if ($scope.gradPlans.length > 0) {
                     $scope.expandedPlans[$scope.gradPlans[0].gradPlan.id] = true;
                 }
