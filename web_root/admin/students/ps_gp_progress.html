@@ -120,6 +120,13 @@
         padding: 6px 8px;
         text-align: left;
       }
+      /* Sub-requirements keep the grey of the old nested detail box; declared before the hover
+         and expanded rules so those still win. */
+      .tps-row-depth-1,
+      .tps-row-depth-2,
+      .tps-row-depth-3 {
+        background: #f8f8f8;
+      }
       .tps-req-row {
         cursor: pointer;
         border-bottom: 1px solid #e0e0e0;
@@ -128,11 +135,19 @@
         padding: 6px 8px;
         vertical-align: middle;
       }
+      /* Expanded backgrounds: course group rows ("x of y Requirements") vs. course requirement
+         rows. Declared before :hover so hovering still shows the hover colour. */
+      .tps-cg-req-row.tps-req-row-expanded {
+        background: #98bced;
+      }
+      .tps-c-req-row.tps-req-row-expanded {
+        background: #c0d7f6;
+      }
       .tps-req-row:hover {
-        background: #f0f0f0;
+        background: #bab7eb;
       }
       .tps-req-row-expanded {
-        background: #e8f4e8;
+        background: #98bced;
       }
       .tps-expand-icon {
         display: inline-block;
@@ -144,16 +159,22 @@
         padding: 0.5rem 1rem;
         border-bottom: 2px solid #ccc;
       }
-      .tps-sub-table {
-        width: 100%;
-        margin-bottom: 0.5rem;
-        border-collapse: collapse;
-      }
-      .tps-sub-table td {
+      /* Sub-requirement rows (depth 1+) in the flat requirements table: tighter padding and
+         the name indented by depth; their detail rows indent their course tables to match. */
+      .tps-req-row.tps-row-depth-1 > td,
+      .tps-req-row.tps-row-depth-2 > td,
+      .tps-req-row.tps-row-depth-3 > td {
         padding: 4px 8px;
-        vertical-align: middle;
       }
-      .tps-course-table {
+      .tps-req-row.tps-row-depth-1 > td:first-child { padding-left: 36px; }
+      .tps-req-row.tps-row-depth-2 > td:first-child { padding-left: 68px; }
+      .tps-req-row.tps-row-depth-3 > td:first-child { padding-left: 100px; }
+      .tps-detail-row.tps-row-depth-1 > .tps-detail-cell { padding-left: 3rem; }
+      .tps-detail-row.tps-row-depth-2 > .tps-detail-cell { padding-left: 5rem; }
+      .tps-detail-row.tps-row-depth-3 > .tps-detail-cell { padding-left: 7rem; }
+      /* Scoped under .tps-req-table so it outranks PowerSchool screen.css
+         ".box-round table table { width: auto }", which shrinks nested tables to their content. */
+      .tps-req-table .tps-course-table {
         width: 100%;
         border-collapse: collapse;
         margin-top: 0.5rem;
@@ -238,8 +259,34 @@
 
     ~[wc:title_student_begin_css]Graduation Plan Progress~[wc:title_student_end_css]
 
+    <!-- Section → term/year/segment-count lookup for the current student.
+         The progress API leaves yearName/termName blank on enrollment credits: PowerSchool only
+         sets them when a final grade exists for the term (CMTranscriptServiceImpl), so future and
+         in-progress enrollments come back with empty strings. That same code path assigns each
+         enrollment the *course's* full potential credit hours, so a year-long course scheduled as
+         two semester sections yields one credit record holding the whole year's credit. `segments`
+         is the number of terms the course is scheduled in that year; where it is > 1 the row covers
+         every segment, so all of those terms are shown (e.g. "S1, S2") rather than just the one
+         section's. The trailing `null` keeps the array valid JSON despite tlist_sql's trailing comma. -->
+    <script type="application/json" id="tps-gp-section-terms">[
+      ~[tlist_sql;
+        SELECT CC.SectionID AS sectionid,
+               CC.Course_Number AS coursenumber,
+               Terms.Abbreviation AS termabbr,
+               TO_CHAR(1990 + Terms.YearID) || '-' || TO_CHAR(1991 + Terms.YearID) AS yearname,
+               COUNT(*) OVER (PARTITION BY CC.Course_Number, Terms.YearID) AS segments
+        FROM CC
+        JOIN Terms ON Terms.ID = CC.TermID AND Terms.SchoolID = CC.SchoolID
+        WHERE CC.StudentID = ~(curstudid)
+        ORDER BY CC.Course_Number, Terms.StartDate
+      ;]
+      {"sectionId": ~(sectionid), "courseNumber": "~(coursenumber)", "termName": "~(termabbr)", "yearName": "~(yearname)", "segments": ~(segments)},
+      [/tlist_sql]
+      null]
+    </script>
+
     <div id="tpsGpAppRoot"
-         data-require-path="components/tps_gp_progress/index"
+         data-require-path="components/gp_progress/index"
          data-module-name="tpsGpProgressModule"
          data-bootstrap-local="true"
          ng-controller="gpProgressCtrl" data-ng-cloak>
@@ -266,6 +313,7 @@
             <div class="tps-bar-earned"   ng-style="{'width': plan._summary.overallPct  + '%'}"></div>
             <div class="tps-bar-enrolled" ng-style="{'width': plan._summary.enrolledPct + '%'}"></div>
             <div class="tps-bar-planned"  ng-style="{'width': plan._summary.plannedPct  + '%'}"></div>
+            <div class="tps-bar-waived"   ng-style="{'width': plan._summary.waivedPct   + '%'}"></div>
           </div>
         </h2>
 
@@ -284,6 +332,14 @@
             <div class="tps-credit-card">
               <div class="tps-card-label">Credits Enrolled</div>
               <div class="tps-card-value">{{plan._summary.totalEnrolled | number:2}}</div>
+            </div>
+            <div class="tps-credit-card">
+              <div class="tps-card-label">Credits Planned</div>
+              <div class="tps-card-value">{{plan._summary.totalPlanned | number:2}}</div>
+            </div>
+            <div class="tps-credit-card" ng-if="plan._summary.totalWaived > 0">
+              <div class="tps-card-label">Credits Waived</div>
+              <div class="tps-card-value">{{plan._summary.totalWaived | number:2}}</div>
             </div>
             <div class="tps-credit-card">
               <div class="tps-card-label">Credits Remaining</div>
@@ -320,134 +376,41 @@
                 <th width="10%" class="center">&#10003;</th>
               </tr>
             </thead>
-            <!-- One tbody per node — valid HTML5, avoids ng-repeat-start/end which breaks in AngularJS 1.4 -->
-            <tbody ng-repeat="node in plan.root.children">
-              <tr ng-click="toggleNode(node)"
-                  class="tps-req-row"
-                  ng-class="{'tps-req-row-expanded': node._expanded}">
-                <td>
-                  <span class="tps-expand-icon">{{node._expanded ? '&#9660;' : '&#9654;'}}</span>
-                  {{node.name}}
+            <!-- One flat tbody: plan.rows lists every requirement at every depth, each followed by its
+                 sub-requirements and then its detail row (see flattenRows in the controller). -->
+            <tbody>
+              <tr ng-repeat="row in plan.rows"
+                  ng-if="isRowVisible(row)"
+                  class="tps-row-depth-{{row.depth}}"
+                  ng-class="{'tps-req-row':          row.kind === 'req',
+                             'tps-cg-req-row':       row.kind === 'req' && row.node.children.length > 0,
+                             'tps-c-req-row':        row.kind === 'req' && row.node.children.length === 0,
+                             'tps-detail-row':       row.kind === 'detail',
+                             'tps-req-row-expanded': row.kind === 'req' && row.node._expanded}"
+                  ng-click="row.kind === 'req' && toggleNode(row.node)">
+
+                <!-- Requirement row -->
+                <td ng-if="row.kind === 'req'">
+                  <span class="tps-expand-icon">{{row.node._expanded ? '&#9660;' : '&#9654;'}}</span>
+                  {{row.node.name}}
                 </td>
-                <td>{{node.statusText}}</td>
-                <td>
+                <td ng-if="row.kind === 'req'">{{row.node.statusText}}</td>
+                <td ng-if="row.kind === 'req'">
                   <div class="tps-progress-bar">
-                    <div class="tps-bar-earned"   ng-style="{'width': node.progressPct + '%'}"></div>
-                    <div class="tps-bar-enrolled" ng-style="{'width': node.enrolledPct + '%'}"></div>
-                    <div class="tps-bar-planned"  ng-style="{'width': node.plannedPct  + '%'}"></div>
-                    <div class="tps-bar-waived"   ng-style="{'width': node.waivedPct   + '%'}"></div>
+                    <div class="tps-bar-earned"   ng-style="{'width': row.node.progressPct + '%'}"></div>
+                    <div class="tps-bar-enrolled" ng-style="{'width': row.node.enrolledPct + '%'}"></div>
+                    <div class="tps-bar-planned"  ng-style="{'width': row.node.plannedPct  + '%'}"></div>
+                    <div class="tps-bar-waived"   ng-style="{'width': row.node.waivedPct   + '%'}"></div>
                   </div>
                 </td>
-                <td class="center">
-                  <span ng-if="node.progressPct >= 100" class="tps-met" style="font-size:1.1em;">&#10003;</span>
+                <td ng-if="row.kind === 'req'" class="center">
+                  <span ng-if="row.depth === 0 && row.node.progressPct >= 100" class="tps-met" style="font-size:1.1em;">&#10003;</span>
                 </td>
-              </tr>
-              <!-- Detail row — always in DOM, shown/hidden via ng-show to keep the tbody intact -->
-              <tr ng-show="node._expanded">
-                <td colspan="4" class="tps-detail-cell">
 
-                  <!-- Sub-requirement children (each expandable to show courses) -->
-                  <table class="tps-sub-table" ng-if="node.children.length > 0">
-                    <thead>
-                      <tr>
-                        <th width="40%">Sub-Requirement</th>
-                        <th width="30%">Status</th>
-                        <th width="30%">Completion</th>
-                      </tr>
-                    </thead>
-                    <tbody ng-repeat="child in node.children">
-                      <tr ng-click="toggleNode(child)"
-                          class="tps-req-row"
-                          ng-class="{'tps-req-row-expanded': child._expanded}">
-                        <td style="padding-left:20px;">
-                          <span class="tps-expand-icon">{{child._expanded ? '&#9660;' : '&#9654;'}}</span>
-                          {{child.name}}
-                        </td>
-                        <td>{{child.statusText}}</td>
-                        <td>
-                          <div class="tps-progress-bar">
-                            <div class="tps-bar-earned"   ng-style="{'width': child.progressPct + '%'}"></div>
-                            <div class="tps-bar-enrolled" ng-style="{'width': child.enrolledPct + '%'}"></div>
-                            <div class="tps-bar-planned"  ng-style="{'width': child.plannedPct  + '%'}"></div>
-                            <div class="tps-bar-waived"   ng-style="{'width': child.waivedPct   + '%'}"></div>
-                          </div>
-                        </td>
-                      </tr>
-                      <tr ng-show="child._expanded">
-                        <td colspan="3" class="tps-detail-cell" style="padding-left:2rem;">
-                          <!-- Grandchild sub-requirements (if any) -->
-                          <table class="tps-sub-table" ng-if="child.children && child.children.length > 0">
-                            <tbody>
-                              <tr ng-repeat="grandchild in child.children">
-                                <td style="padding-left:20px;">{{grandchild.name}}</td>
-                                <td>{{grandchild.statusText}}</td>
-                                <td>
-                                  <div class="tps-progress-bar">
-                                    <div class="tps-bar-earned"   ng-style="{'width': grandchild.progressPct + '%'}"></div>
-                                    <div class="tps-bar-enrolled" ng-style="{'width': grandchild.enrolledPct + '%'}"></div>
-                                    <div class="tps-bar-planned"  ng-style="{'width': grandchild.plannedPct  + '%'}"></div>
-                                    <div class="tps-bar-waived"   ng-style="{'width': grandchild.waivedPct   + '%'}"></div>
-                                  </div>
-                                </td>
-                              </tr>
-                            </tbody>
-                          </table>
-                          <!-- Child course detail -->
-                          <table class="tps-course-table"
-                                 ng-if="child.allCredits.length > 0">
-                            <thead>
-                              <tr>
-                                <th>Status</th>
-                                <th>Course</th>
-                                <th>Number</th>
-                                <th>Year</th>
-                                <th>Term</th>
-                                <th>Credits</th>
-                                <th>Grade</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <tr ng-repeat="credit in child.allCredits"
-                                  ng-class="{
-                                    'tps-enrolled-row': credit.statusKey === 3,
-                                    'tps-planned-row':  credit.statusKey === 4,
-                                    'tps-waived-row':   credit.statusKey === 2
-                                  }">
-                                <td class="tps-status-icon-cell">
-                                  <img ng-if="credit.statusKey === 1"
-                                       src="/images/met_requirement.png" width="14" height="12"
-                                       alt="Earned" title="Earned" border="0">
-                                  <img ng-if="credit.statusKey === 2"
-                                       src="/images/icon_exempt.png" width="14" height="12"
-                                       alt="Waived" title="Waived" border="0">
-                                  <span ng-if="credit.statusKey === 3"
-                                        style="color:#66aa66; font-size:1.2em; line-height:1;"
-                                        title="In Progress">&#9679;</span>
-                                  <span ng-if="credit.statusKey === 4"
-                                        style="color:#c9a800; font-size:1.1em; line-height:1;"
-                                        title="Requested">&#9678;</span>
-                                </td>
-                                <td>{{credit.courseName}}</td>
-                                <td>{{credit.courseNumber}}</td>
-                                <td>{{credit.yearName}}</td>
-                                <td>{{credit.termName}}</td>
-                                <td>{{credit.creditHours}}</td>
-                                <td>{{credit.letterGrade || '&mdash;'}}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                          <div class="tps-no-detail"
-                               ng-if="child.allCredits.length === 0 && (!child.children || child.children.length === 0)">
-                            No courses applied to this requirement yet.
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                <!-- Detail row: the requirement's courses, tests, or a no-detail message -->
+                <td ng-if="row.kind === 'detail'" colspan="4" class="tps-detail-cell">
 
-                  <!-- Course detail table -->
-                  <table class="tps-course-table"
-                         ng-if="node.allCredits.length > 0">
+                  <table class="tps-course-table" ng-if="row.node.allCredits.length > 0">
                     <thead>
                       <tr>
                         <th>Status</th>
@@ -460,7 +423,7 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr ng-repeat="credit in node.allCredits"
+                      <tr ng-repeat="credit in row.node.allCredits"
                           ng-class="{
                             'tps-enrolled-row': credit.statusKey === 3,
                             'tps-planned-row':  credit.statusKey === 4,
@@ -473,12 +436,14 @@
                           <img ng-if="credit.statusKey === 2"
                                src="/images/icon_exempt.png" width="14" height="12"
                                alt="Waived" title="Waived" border="0">
-                          <span ng-if="credit.statusKey === 3"
-                                style="color:#66aa66; font-size:1.2em; line-height:1;"
-                                title="In Progress">&#9679;</span>
-                          <span ng-if="credit.statusKey === 4"
-                                style="color:#c9a800; font-size:1.1em; line-height:1;"
-                                title="Requested">&#9678;</span>
+                          <pds-icon ng-if="credit.statusKey === 3"
+                                    name="inprogress" class="center gp-progress-legend-icon"
+                                    width="14" height="14" border="0"
+                                    aria-label="In Progress" alt="In Progress" title="In Progress"></pds-icon>
+                          <pds-icon ng-if="credit.statusKey === 4"
+                                    name="user-dotted-circle" class="center gp-progress-legend-icon"
+                                    width="14" height="14" border="0"
+                                    aria-label="Requested" alt="Requested" title="Requested"></pds-icon>
                         </td>
                         <td>{{credit.courseName}}</td>
                         <td>{{credit.courseNumber}}</td>
@@ -490,9 +455,30 @@
                     </tbody>
                   </table>
 
-                  <!-- No detail message -->
+                  <!-- Test detail table (test nodes have score rows, not courses) -->
+                  <table class="tps-course-table" ng-if="row.node.type === 3 && row.node.tests.length > 0">
+                    <thead>
+                      <tr>
+                        <th>Complete</th>
+                        <th>Test</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr ng-repeat="test in row.node.tests">
+                        <td class="tps-status-icon-cell">
+                          <img ng-if="test.passed"
+                               src="/images/met_requirement.png" width="14" height="12"
+                               alt="Complete" title="Complete" border="0">
+                        </td>
+                        <td>{{test.name}}</td>
+                        <td>{{test.status}}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
                   <div class="tps-no-detail"
-                       ng-if="node.allCredits.length === 0 && node.children.length === 0">
+                       ng-if="row.node.type !== 3 && row.node.allCredits.length === 0 && row.node.children.length === 0">
                     No courses applied to this requirement yet.
                   </div>
 
