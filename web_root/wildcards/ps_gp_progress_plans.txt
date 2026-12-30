@@ -92,6 +92,35 @@
         </div>
       </div>
 
+      <!-- Legend -->
+      <div class="tps-legend">
+        <div class="tps-legend-row">
+          <span>Completion:</span>
+          <span class="tps-legend-item">
+            <img class="center gp-progress-legend-icon" src="/images/met_requirement.png" width="20" height="20" alt="" border="0"> Met Requirement
+          </span>
+          <span class="tps-legend-item">
+            <pds-icon name="inprogress" class="center gp-progress-legend-icon" width="20" height="20" aria-hidden="true"></pds-icon> In Progress
+          </span>
+          <span class="tps-legend-item">
+            <pds-icon name="user-dotted-circle" class="center gp-progress-legend-icon" width="20" height="20" aria-hidden="true"></pds-icon> Requested
+          </span>
+          <span class="tps-legend-item">
+            <img class="center gp-progress-legend-icon" src="/images/icon_exempt.png" width="20" height="20" alt="" border="0"> Waived
+          </span>
+        </div>
+        <div class="tps-legend-row">
+          <span>Progress Bar Legend:</span>
+          <span class="tps-legend-item"><span class="tps-legend-swatch tps-bar-earned"></span> Completed</span>
+          <span class="tps-legend-item"><span class="tps-legend-swatch tps-bar-enrolled"></span> In Progress</span>
+          <span class="tps-legend-item"><span class="tps-legend-swatch tps-bar-waived"></span> Waived</span>
+          <span class="tps-legend-item"><span class="tps-legend-swatch tps-bar-planned"></span> Requested</span>
+        </div>
+        <div class="tps-legend-row" ng-if="plan._summary.totalTests > 0">
+          <span>Note: Failed tests display as &ldquo;Not Taken&rdquo;.</span>
+        </div>
+      </div>
+
       <!-- GPA node -->
       <div ng-if="plan.gpaNode" class="tps-gpa-section">
         <strong>GPA Requirement:</strong>

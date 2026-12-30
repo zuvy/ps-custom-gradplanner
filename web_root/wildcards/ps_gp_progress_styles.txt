@@ -227,4 +227,28 @@
     text-align: center;
     width: 24px;
   }
+  .tps-legend {
+    margin: 0 0 1rem;
+    text-align: center;
+    color: #333;
+  }
+  .tps-legend-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin: 0.35rem 0;
+  }
+  .tps-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .tps-legend-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 1px solid #333;
+  }
 </style>
