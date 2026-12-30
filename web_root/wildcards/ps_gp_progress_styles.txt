@@ -1,0 +1,230 @@
+<!-- Shared styles for the graduation progress pages, included as the ps_gp_progress_styles wildcard
+     in the <head> of admin/students, guardian and teachers/studentpages ps_gp_progress.html. -->
+<style>
+  /* ── TPS Custom Form styles (from grad_check_district.html) ── */
+  .progress-indicator-complete {
+    float: left;
+    font-weight: bold;
+    text-align: center;
+    color: #0202f7;
+    background-color: #00FA00;
+    width: 100px;
+  }
+  .progress-indicator-incomplete {
+    float: left;
+    font-weight: bold;
+    text-align: center;
+    color: black;
+    background-color: red;
+    width: 100px;
+  }
+  .tps_custom--non-acad-inputs {
+    width: 100px;
+  }
+  .feedback-info {
+    margin-bottom: 0px !important;
+  }
+  table {
+    margin-bottom: 0px !important;
+  }
+  #ms-credits {
+    flex: 1;
+    display: flex;
+    justify-content: space-around;
+  }
+  .alternating-rows tr:nth-child(even) { background: #eee; }
+
+  /* ── Grad Plan accordion section styles ── */
+  .tps-plan-header {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    user-select: none;
+  }
+  .tps-plan-progress-label {
+    font-size: 0.9em;
+    font-weight: normal;
+    color: #444;
+    white-space: nowrap;
+  }
+  .tps-overall-bar {
+    height: 12px;
+    background: #e0e0e0;
+    border-radius: 4px;
+    display: flex;
+    overflow: hidden;
+    min-width: 120px;
+    flex: 1;
+    max-width: 200px;
+  }
+  .tps-toggle-icon {
+    margin-left: auto;
+    font-size: 0.8em;
+    color: #666;
+  }
+  .tps-credit-summary-row {
+    display: flex;
+    gap: 1rem;
+    margin: 1rem 0;
+    flex-wrap: wrap;
+  }
+  .tps-credit-card {
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 0.5rem 1rem;
+    min-width: 120px;
+    text-align: center;
+    background: #f9f9f9;
+  }
+  .tps-card-label {
+    font-size: 0.85em;
+    color: #555;
+  }
+  .tps-card-value {
+    font-size: 1.2em;
+    font-weight: bold;
+  }
+  .tps-progress-bar {
+    height: 12px;
+    background: #e0e0e0;
+    border-radius: 4px;
+    display: flex;
+    overflow: hidden;
+    min-width: 80px;
+  }
+  .tps-bar-earned {
+    background: #149500;
+    height: 100%;
+  }
+  .tps-bar-enrolled {
+    background: #66ff62;
+    height: 100%;
+  }
+  .tps-req-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .tps-req-table thead th {
+    background: #f0f0f0;
+    border-bottom: 2px solid #ccc;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  /* Sub-requirements keep the grey of the old nested detail box; declared before the hover
+     and expanded rules so those still win. */
+  .tps-row-depth-1,
+  .tps-row-depth-2,
+  .tps-row-depth-3 {
+    background: #f8f8f8;
+  }
+  .tps-req-row {
+    cursor: pointer;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .tps-req-row td {
+    padding: 6px 8px;
+    vertical-align: middle;
+  }
+  /* Expanded backgrounds: course group rows ("x of y Requirements") vs. course requirement
+     rows. Declared before :hover so hovering still shows the hover colour. */
+  .tps-cg-req-row.tps-req-row-expanded {
+    background: #98bced;
+  }
+  .tps-c-req-row.tps-req-row-expanded {
+    background: #c0d7f6;
+  }
+  .tps-req-row:hover {
+    background: #bab7eb;
+  }
+  .tps-req-row-expanded {
+    background: #98bced;
+  }
+  .tps-expand-icon {
+    display: inline-block;
+    width: 1rem;
+    font-size: 0.75em;
+  }
+  .tps-detail-cell {
+    background: #f8f8f8;
+    padding: 0.5rem 1rem;
+    border-bottom: 2px solid #ccc;
+  }
+  /* Sub-requirement rows (depth 1+) in the flat requirements table: tighter padding and
+     the name indented by depth; their detail rows indent their course tables to match. */
+  .tps-req-row.tps-row-depth-1 > td,
+  .tps-req-row.tps-row-depth-2 > td,
+  .tps-req-row.tps-row-depth-3 > td {
+    padding: 4px 8px;
+  }
+  .tps-req-row.tps-row-depth-1 > td:first-child { padding-left: 36px; }
+  .tps-req-row.tps-row-depth-2 > td:first-child { padding-left: 68px; }
+  .tps-req-row.tps-row-depth-3 > td:first-child { padding-left: 100px; }
+  .tps-detail-row.tps-row-depth-1 > .tps-detail-cell { padding-left: 3rem; }
+  .tps-detail-row.tps-row-depth-2 > .tps-detail-cell { padding-left: 5rem; }
+  .tps-detail-row.tps-row-depth-3 > .tps-detail-cell { padding-left: 7rem; }
+  /* Scoped under .tps-req-table so it outranks PowerSchool screen.css
+     ".box-round table table { width: auto }", which shrinks nested tables to their content. */
+  .tps-req-table .tps-course-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 0.5rem;
+  }
+  .tps-course-table th {
+    background: #e8e8e8;
+    padding: 4px 8px;
+    text-align: left;
+    font-size: 0.85em;
+  }
+  .tps-course-table td {
+    padding: 4px 8px;
+    border-bottom: 1px solid #eee;
+    font-size: 0.85em;
+  }
+  .tps-enrolled-row {
+    color: #556;
+    font-style: italic;
+  }
+  .tps-gpa-section {
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    background: #f5f5f5;
+    border-radius: 4px;
+  }
+  .tps-met { color: green; font-weight: bold; }
+  .tps-not-met { color: red; font-weight: bold; }
+  .tps-section-header {
+    font-size: 1em;
+    font-weight: bold;
+    margin-top: 1rem;
+    border-top: 1px solid #ddd;
+    padding-top: 0.5rem;
+  }
+  .tps-no-detail {
+    padding: 0.5rem;
+    color: #888;
+    font-style: italic;
+  }
+  .tps-bar-planned {
+    background: #f9ff65;
+    height: 100%;
+  }
+  .tps-bar-waived {
+    background: #b3d9ff;
+    height: 100%;
+  }
+  .tps-planned-row {
+    color: #7a6800;
+    font-style: italic;
+  }
+  .tps-waived-row {
+    color: #4466aa;
+    font-style: italic;
+    text-decoration: line-through;
+  }
+  .tps-status-icon-cell {
+    text-align: center;
+    width: 24px;
+  }
+</style>

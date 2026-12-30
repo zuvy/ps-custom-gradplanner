@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Custom Graduation Progress</title>
+    ~[wc:commonscripts]
+    <link href="/images/css/screen.css" rel="stylesheet" media="screen">
+    <link href="/images/css/print.css" rel="stylesheet" media="print">
+
+    ~[wc:ps_gp_progress_styles]
+
+    <script type="text/javascript">
+      function formHandler(form){
+      var URL = document.navigation.page.options[document.navigation.page.selectedIndex].value;
+      window.location.href = URL;
+      }
+    </script>
+
+  </head>
+
+  <body>
+    ~[wc:teachers_header_fr_css]
+
+    <form name="navigation">
+    ~[wc:teachers_title_student_begin_css]Custom Graduation Progress~[wc:teachers_title_student_end_css]
+    </form>
+
+    ~[wc:ps_gp_progress_plans]
+
+    ~[wc:teachers_footer_fr_css]
+  </body>
+</html>
